@@ -298,6 +298,8 @@ av_cold void ff_idctdsp_init(IDCTDSPContext *c, AVCodecContext *avctx)
     ff_idctdsp_init_alpha(c, avctx, high_bit_depth);
 #elif ARCH_ARM
     ff_idctdsp_init_arm(c, avctx, high_bit_depth);
+#elif ARCH_M68K
+    ff_idctdsp_init_m68k(c, avctx, high_bit_depth);
 #elif ARCH_PPC
     ff_idctdsp_init_ppc(c, avctx, high_bit_depth);
 #elif ARCH_RISCV

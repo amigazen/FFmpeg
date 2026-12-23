@@ -24,7 +24,7 @@
 #include "config.h"
 #include "attributes.h"
 
-#if HAVE_LIBC_MSVCRT
+#if HAVE_LIBC_MSVCRT || defined(__AC__) /* each library has its own libc */
 #define avpriv_fopen_utf8 ff_fopen_utf8
 #define avpriv_open ff_open
 #define avpriv_tempfile ff_tempfile

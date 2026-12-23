@@ -1,0 +1,57 @@
+; FFreeplay.cd - catalog description; ids are the enum in player.h plus one
+#language english
+;
+T_PROJECT (1//)
+Project
+;
+T_OPEN (2//)
+Open...
+;
+T_INFO (3//)
+Information...
+;
+T_ABOUT (4//)
+About...
+;
+T_QUIT (5//)
+Quit
+;
+T_PLAYBACK (6//)
+Playback
+;
+T_PLAY (7//)
+Play
+;
+T_PAUSE (8//)
+Pause
+;
+T_STOP (9//)
+Stop
+;
+T_BACK (10//)
+Back 10 seconds
+;
+T_FORWARD (11//)
+Forward 10 seconds
+;
+T_VIEW (12//)
+View
+;
+T_FULL (13//)
+Full screen
+;
+T_ORIGINAL (14//)
+Original size
+;
+T_OK (15//)
+OK
+;
+T_NOFILE (16//)
+No file
+;
+T_CANNOT (17//)
+Cannot play %s:\n%s
+;
+T_NOWINDOW (18//)
+Cannot open a window or screen
+;

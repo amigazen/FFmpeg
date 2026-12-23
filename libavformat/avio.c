@@ -254,6 +254,9 @@ static const struct URLProtocol *url_find_protocol(const char *filename)
     char proto_str[128], proto_nested[128], *ptr;
     size_t proto_len = strspn(filename, URL_SCHEME_CHARS);
     int i;
+#ifdef __AMIGA__
+    const URLProtocol *file = NULL;
+#endif
 
     if (filename[proto_len] != ':' &&
         (strncmp(filename, "subfile,", 8) || !strchr(filename + proto_len + 1, ':')) ||
@@ -272,6 +275,10 @@ static const struct URLProtocol *url_find_protocol(const char *filename)
         return NULL;
     for (i = 0; protocols[i]; i++) {
             const URLProtocol *up = protocols[i];
+#ifdef __AMIGA__
+        if (!strcmp(up->name, "file"))
+            file = up;
+#endif
         if (!strcmp(proto_str, up->name)) {
             av_freep(&protocols);
             return up;
@@ -283,6 +290,11 @@ static const struct URLProtocol *url_find_protocol(const char *filename)
         }
     }
     av_freep(&protocols);
+#ifdef __AMIGA__
+    /* no protocol: a volume, device or assign, as in DH0:Films/a.mpg */
+    if (!strstr(filename, "://"))
+        return file;
+#endif
     if (av_strstart(filename, "https:", NULL) || av_strstart(filename, "tls:", NULL))
         av_log(NULL, AV_LOG_WARNING, "https protocol not found, recompile FFmpeg with "
                                      "openssl, gnutls or securetransport enabled.\n");

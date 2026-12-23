@@ -2735,7 +2735,7 @@ done
 aligned_stack_if_any="aarch64 ppc x86"
 fast_64bit_if_any="aarch64 alpha ia64 mips64 parisc64 ppc64 riscv64 sparc64 x86_64"
 fast_clz_if_any="aarch64 alpha avr32 mips ppc x86"
-fast_unaligned_if_any="aarch64 ppc x86"
+fast_unaligned_if_any="aarch64 m68k ppc x86"
 simd_align_16_if_any="altivec neon sse"
 simd_align_32_if_any="avx"
 simd_align_64_if_any="avx512"
@@ -5598,6 +5598,15 @@ case $target_os in
         ;;
     dragonfly)
         disable symver
+        ;;
+    amigaos3)
+        # exec .libraries; amigaos3/ac-cc makes them, and the link libraries
+        SLIBPREF=""
+        SLIBSUF=".library"
+        SHFLAGS='-shared $(SUBDIR)lib$(NAME).ver'
+        SLIB_INSTALL_NAME='$(SLIBNAME)'
+        SLIB_INSTALL_LINKS=
+        SLIB_INSTALL_EXTRA_LIB='$(NAME).lib'
         ;;
     amigaos4)
         add_cppflags -mcrt=clib4 -mstrict-align -gstabs

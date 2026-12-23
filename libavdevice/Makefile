@@ -59,6 +59,11 @@ OBJS-$(CONFIG_LIBDC1394_INDEV)           += libdc1394.o
 SHLIBOBJS-$(CONFIG_DECKLINK_INDEV)       += reverse.o
 SHLIBOBJS-$(CONFIG_DECKLINK_OUTDEV)      += ccfifo.o
 
+# AmigaOS 3: AC keeps the unused av_log2(), which needs the table
+ifeq ($(SLIBSUF),.library)
+SHLIBOBJS                                += log2_tab.o file_open.o
+endif
+
 # Windows resource file
 SHLIBOBJS-$(HAVE_GNU_WINDRES)            += avdeviceres.o
 

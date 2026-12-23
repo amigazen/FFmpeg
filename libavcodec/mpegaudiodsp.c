@@ -99,6 +99,8 @@ av_cold void ff_mpadsp_init(MPADSPContext *s)
     ff_mpadsp_init_aarch64(s);
 #elif ARCH_ARM
     ff_mpadsp_init_arm(s);
+#elif ARCH_M68K
+    ff_mpadsp_init_m68k(s);
 #elif ARCH_PPC
     ff_mpadsp_init_ppc(s);
 #elif ARCH_X86

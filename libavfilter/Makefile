@@ -635,6 +635,11 @@ OBJS-$(CONFIG_LIBSHADERC)                    += vulkan_shaderc.o
 # Objects duplicated from other libraries for shared builds
 SHLIBOBJS                                    += log2_tab.o
 
+# AmigaOS 3: each library has its own C runtime
+ifeq ($(SLIBSUF),.library)
+SHLIBOBJS += file_open.o
+endif
+
 # Windows resource file
 SHLIBOBJS-$(HAVE_GNU_WINDRES)                += avfilterres.o
 

@@ -724,6 +724,11 @@ SHLIBOBJS-$(CONFIG_SPDIF_MUXER)          += dca_sample_rate_tab.o
 
 # libavdevice dependencies
 
+# AmigaOS 3: each library has its own C runtime
+ifeq ($(SLIBSUF),.library)
+SHLIBOBJS += file_open.o
+endif
+
 # Windows resource file
 SHLIBOBJS-$(HAVE_GNU_WINDRES)            += avformatres.o
 

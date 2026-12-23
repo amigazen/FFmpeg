@@ -1,0 +1,13 @@
+--- a/libavutil/mem_internal.h
++++ b/libavutil/mem_internal.h
+@@ -87,6 +87,10 @@
+     #define DECLARE_ALIGNED(n,t,v)      t __attribute__ ((aligned (n))) v
+     #define DECLARE_ASM_ALIGNED(n,t,v)  t av_used __attribute__ ((aligned (n))) v
+     #define DECLARE_ASM_CONST(n,t,v)    static const t av_used __attribute__ ((aligned (n))) v
++#elif defined(__AC__)
++    #define DECLARE_ALIGNED(n,t,v)      _Alignas((n) > 8 ? 8 : (n)) t v
++    #define DECLARE_ASM_ALIGNED(n,t,v)  _Alignas((n) > 8 ? 8 : (n)) t v
++    #define DECLARE_ASM_CONST(n,t,v)    static const _Alignas((n) > 8 ? 8 : (n)) t v
+ #elif defined(_MSC_VER)
+     #define DECLARE_ALIGNED(n,t,v)      __declspec(align(n)) t v
+     #define DECLARE_ASM_ALIGNED(n,t,v)  __declspec(align(n)) t v

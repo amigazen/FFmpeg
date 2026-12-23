@@ -1,0 +1,190 @@
+#!/usr/bin/env python3
+"""gcc-style driver for AC, A68k and alink, so FFmpeg's configure and make
+can cross build for AmigaOS 3.
+
+  AC_HOME   the AC directory (default: ../../TCC/src/ac)
+  AC_CPU    -cpu= value (default 68020)
+  AC_MATH   -math= value (default: AC's own, mathieee; 68881 for an FPU)
+  AC_KEEP   keep the .s files next to the objects
+  AC_SYMBOLS  link with symbols, for where.py
+
+With -shared it links an Amiga .library and writes the link library with
+its stubs, lib*/NAME.lib; see ac_shared.py.
+"""
+import os, re, subprocess, sys, tempfile
+import ac_shared
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+HOME = os.environ.get("AC_HOME") or os.path.normpath(
+    os.path.join(HERE, "../../TCC/src/ac"))
+LIB = os.path.join(HOME, "build/dist/AC/lib")
+TOOLS = os.path.join(HOME, "build/host-tools")
+TIMEOUT = int(os.environ.get("AC_TIMEOUT", "20"))
+NOISE = re.compile(r"UTF-8 encoding")
+
+def run(cmd):
+    try:
+        p = subprocess.run(cmd, stdout=subprocess.PIPE,
+                           stderr=subprocess.STDOUT, timeout=TIMEOUT)
+    except subprocess.TimeoutExpired:
+        print("%s:1:1: error: compiler hang (over %d s)" % (cmd[-1], TIMEOUT),
+              file=sys.stderr)
+        return 1, "%s:1:1: error: compiler hang" % cmd[-1]
+    out = p.stdout.decode("latin-1")
+    out = "\n".join(l for l in out.splitlines() if not NOISE.search(l))
+    if out:
+        print(out, file=sys.stderr)
+    return p.returncode, out
+
+def main():
+    a = sys.argv[1:]
+    if not a or a[0] in ("-v", "--version"):
+        print("AC (AmigaZen) 4.1 m68k-amigaos3")
+        return 0
+    mode, out, inc, src, link, libdirs, dep = "link", None, [], [], [], [], None
+    dep_on = False
+    shared, ver = False, None
+    i = 0
+    while i < len(a):
+        x = a[i]
+        def val():
+            nonlocal i
+            if len(x) > 2:
+                return x[2:]
+            i += 1
+            return a[i]
+        if x == "-c": mode = "c"
+        elif x == "-E": mode = "E"
+        elif x == "-S": mode = "S"
+        elif x in ("-M", "-MM"): return 1      # AC lists no dependencies
+        elif x in ("-MMD", "-MD"): dep_on = True
+        elif x in ("-MF", "-MT"):
+            i += 1
+            if x == "-MF": dep = a[i]
+        elif x.startswith("-o"): out = val()
+        elif x.startswith("-I"):
+            v = val()
+            # Only for libcs with a bad float.h, and it needs #include_next.
+            if not v.endswith("compat/float"): inc.append("-I" + v)
+        elif x.startswith("-D"): inc += ["-D" + val()]
+        elif x.startswith("-U"): inc += ["-U" + val()]
+        elif x.startswith("-L"): libdirs.append(val())
+        elif x.startswith("-l"): link.append(x)
+        elif x == "-shared": shared = True
+        elif x.startswith("-"): pass
+        elif x.endswith(".ver"): ver = x
+        elif x.endswith((".c", ".s", ".S")): src.append(x)
+        else: link.append(x)
+        i += 1
+
+    base = ["-q", "-code=far", "-cpu=" + os.environ.get("AC_CPU", "68020")]
+    if os.environ.get("AC_MATH"):
+        base.append("-math=" + os.environ["AC_MATH"])
+    inc += ["-D__AC__", "-I" + HERE + "/include", "-I" + os.path.join(HOME, "src/include")]
+    ndk = os.environ.get("AC_NDK") or os.path.normpath(
+        os.path.join(HOME, "../../../../NDK/NDK3.2R4/Include_H"))
+    inc.append("-I" + ndk)
+
+    if mode == "E":
+        cmd = [HOME + "/AC", "-E"] + base + inc
+        if out: cmd += ["-o", out]
+        return subprocess.call(cmd + src, stderr=subprocess.DEVNULL)
+
+    objs, temps, rc = [], [], 0
+    try:
+        for s in src:
+            o = out if mode == "c" and out else None
+            if mode == "S":
+                o = None
+            if o is None:
+                if mode == "link":
+                    fd, o = tempfile.mkstemp(suffix=".o"); os.close(fd)
+                    temps.append(o)
+                else:
+                    o = os.path.splitext(os.path.basename(s))[0] + ".o"
+            asm = out if mode == "S" and out else o + ".s"
+            if s.endswith(".c"):
+                rc, txt = run([HOME + "/AC", "-c"] + base + inc + ["-o", asm, s])
+                log = os.path.join(os.environ.get("AC_LOGDIR", "aclog"),
+                                   s.replace("/", "_") + ".log")
+                if os.path.isdir(os.path.dirname(log)):
+                    with open(log, "w") as f: f.write(txt)
+                if rc or re.search(r"\berror\b", txt):
+                    if os.path.exists(asm): os.unlink(asm)
+                    return rc or 1
+            else:
+                asm = s
+            if mode == "S":
+                continue
+            rc, txt = run([TOOLS + "/A68k", "-q0", "-o" + o, asm])
+            if rc or not os.path.exists(o):
+                return rc or 1
+            if asm != s and not os.environ.get("AC_KEEP"):
+                os.unlink(asm)
+            objs.append(o)
+            if dep_on:
+                with open(dep or os.path.splitext(o)[0] + ".d", "w") as f:
+                    f.write("%s: %s\n" % (o, s))
+        if mode != "link":
+            return 0
+        libs = []
+        for l in link:
+            if l.startswith("-l"):
+                for d in libdirs + [LIB]:
+                    for n in ("%s.lib" % l[2:], "lib%s.a" % l[2:]):
+                        p = os.path.join(d, n)
+                        if os.path.exists(p):
+                            libs.append(p); break
+                    else: continue
+                    break
+                else:
+                    if l not in ("-lm", "-lc"):
+                        print("ac-cc: cannot find " + l, file=sys.stderr)
+                        return 1
+            elif l.endswith((".a", ".lib")): libs.append(l)
+            else: objs.append(l)
+        out = out or "a.out"
+        def assemble(text):
+            fd, o = tempfile.mkstemp(suffix=".o"); temps.append(o)
+            os.close(fd)
+            with open(o + ".s", "w") as f: f.write(text)
+            rc, txt = run([TOOLS + "/A68k", "-q0", "-o" + o, o + ".s"])
+            if rc: raise SystemExit(1)
+            return o
+        # One entry each, at the last place: opened before all its users.
+        infos = [x for x in map(ac_shared.stub_info, libs) if x]
+        infos = [x for i, x in enumerate(infos) if x not in infos[i + 1:]]
+        support = [os.path.dirname(l) for l in libs
+                   if os.path.basename(l) == "libos3.a"]
+        if shared:
+            stubs = ver[:-4].replace("/lib%s" % os.path.basename(ver)[3:-4],
+                                     "/%s.lib" % os.path.basename(ver)[3:-4])
+            lib, text = ac_shared.library(ver, objs, infos, stubs)
+            head = [assemble(text), "%s/libinit-%s.o" % (support[0], lib),
+                    support[0] + "/libs.o"]
+        elif support:
+            head = [support[0] + "/start.o", support[0] + "/program.o",
+                    support[0] + "/libs.o",
+                    assemble(ac_shared.lib_table(infos) + "\tEND\n")]
+        else:
+            head = [LIB + "/c.o"]
+        fd, w = tempfile.mkstemp(suffix=".with"); temps.append(w)
+        with os.fdopen(fd, "w") as f:
+            for o in head: f.write("FROM " + o + "\n")
+            for o in objs: f.write("FROM " + o + "\n")
+            for l in libs + [LIB + "/ma.lib", LIB + "/ac.lib"]:
+                f.write("LIBRARY " + l + "\n")
+            f.write("TO " + out + ("\nADDSYM\n" if os.environ.get("AC_SYMBOLS")
+                                 else "\nNODEBUG\n"))
+        if os.path.exists(out): os.unlink(out)
+        rc, txt = run([TOOLS + "/alink", "WITH", w])
+        if rc or re.search(r"undefined|unresolved|error", txt, re.I):
+            if os.path.exists(out): os.unlink(out)
+            return rc or 1
+        return 0
+    finally:
+        for t in temps:
+            for p in (t, t + ".s"):
+                if os.path.exists(p): os.unlink(p)
+
+sys.exit(main())

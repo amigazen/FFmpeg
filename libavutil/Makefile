@@ -204,6 +204,11 @@ OBJS += $(COMPAT_OBJS:%=../compat/%)
 # Windows resource file
 SHLIBOBJS-$(HAVE_GNU_WINDRES)           += avutilres.o
 
+# AmigaOS 3
+ifeq ($(SLIBSUF),.library)
+SHLIBOBJS                               += mathtables.o
+endif
+
 SKIPHEADERS                            += objc.h
 SKIPHEADERS-$(HAVE_CUDA_H)             += hwcontext_cuda.h
 SKIPHEADERS-$(CONFIG_CUDA)             += hwcontext_cuda_internal.h     \

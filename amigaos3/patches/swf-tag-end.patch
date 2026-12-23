@@ -1,0 +1,13 @@
+--- a/libavformat/swf.h
++++ b/libavformat/swf.h
+@@ -29,10 +29,8 @@
+ #define DUMMY_FILE_SIZE   (100 * 1024 * 1024)
+ #define DUMMY_DURATION    600 /* in seconds */
+ 
+-#ifdef __amigaos4__
+ #undef TAG_END
+ #define TAG_END _TAG_END 
+-#endif
+ 
+ enum {
+     _TAG_END                         =  0,

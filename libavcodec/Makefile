@@ -1262,6 +1262,11 @@ OBJS-$(HAVE_THREADS)                   += pthread.o pthread_slice.o pthread_fram
 
 OBJS-$(CONFIG_FRAME_THREAD_ENCODER)    += frame_thread_encoder.o
 
+# AmigaOS 3: each library has its own C runtime
+ifeq ($(SLIBSUF),.library)
+SHLIBOBJS += file_open.o
+endif
+
 # Windows resource file
 SHLIBOBJS-$(HAVE_GNU_WINDRES)           += avcodecres.o
 

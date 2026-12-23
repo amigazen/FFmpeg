@@ -1,0 +1,9 @@
+#!/usr/bin/env python3
+"""ar stand-in: an Amiga link library is its hunk objects joined together.
+Usage: ac-ar rcs LIB OBJ..."""
+import sys
+args = [a for a in sys.argv[1:] if not a.startswith("-")]
+if args and not args[0].endswith((".a", ".lib")): args = args[1:]
+with open(args[0], "wb") as out:
+    for o in args[1:]:
+        with open(o, "rb") as f: out.write(f.read())
