@@ -416,8 +416,9 @@ static void *video_task(void *arg)
             hurry(m->vdec, late);
             if (late > 200000)
                 leap(m, st, t + late);
-            if (late > frame + 20000 && dropped < 8) {
-                /* too late already; but show one now and then */
+            if (late > frame + 80000 && dropped < 8) {
+                /* Too late, but show one now and then.  Not sooner: decoding
+                 * took most of the time, and that is spent. */
                 dropped++;
                 m->n_late++;
                 pthread_mutex_unlock(&m->lock);

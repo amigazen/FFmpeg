@@ -65,17 +65,24 @@ int64_t audio_clock(struct Audio *a);   /* any task; NO_TIME: not playing */
 
 /* ---- convert.c ---- */
 /* What a picture can be made of */
-enum { OUT_RGB24, OUT_PAL, OUT_GREY8, OUT_GREY4 };
+enum { OUT_RGB24, OUT_PAL, OUT_GREY8, OUT_GREY4,
+       OUT_CARD = 16 };                 /* + a PIXFMT_ of cgx.h */
+
+struct Copier { uint16_t *code; int w, sw; };
 
 struct Converter {
     struct SwsContext *to_yuv, *to_rgb;
     uint8_t *buf[2];
     int alloc[2];
+    struct Copier copier[2];            /* for Y; for U and V */
+    uint8_t *card;                      /* tables for card.s */
+    int card_format;
 };
 struct Picture;
 struct AVFrame;
 int  convert(struct Converter *c, struct AVFrame *f, struct Picture *p,
              int fmt, int w, int h);
+int  card_bytes(int pixfmt);            /* 0: OUT_CARD can't make it */
 void convert_free(struct Converter *c);
 void convert_palette(int fmt, uint32_t *rgb);
 

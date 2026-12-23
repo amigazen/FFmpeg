@@ -68,7 +68,10 @@ one more than 0.2 s late makes the decoder go on at the next key picture.
 Costly things done here rather than by FFmpeg or the system:
 
 - Sound is not resampled, only halved where the hardware can't go so fast.
-- Pictures are scaled to the nearest pixel (`convert.c`).
+- Pictures are scaled to the nearest pixel, by code made for the width at hand
+  (`convert.c`).
+- For a 15, 16 or 32 bit graphics card, YUV becomes its own pixels at once
+  (`card.s`), and these are copied straight into its memory.
 - On AGA a pixel is 16 * brightness + one of 15 tints, straight from YUV
   (`rows.s`), and goes to the bitplanes directly (`c2p.s`).
 
@@ -79,12 +82,14 @@ It is faster than any real 68030, and varies with the Mac's load.
 
 | Film | Decoding alone | Playing |
 |---|---|---|
-| MPEG-4 320x240, 25/s, MP2 | 49/s | 290 of 300 shown, 5 ms off the sound on average |
-| MPEG-1 352x288, 25/s, MP2 | 24.5/s | 52 of 250 shown, 73 ms off |
+| MPEG-4 320x240, 25/s, MP2 | 49/s | 293 of 300 shown, 7 ms off the sound on average |
+| MPEG-1 352x288, 25/s, MP2 | 30/s | 86 of 250 shown, 69 ms off |
 | Motion JPEG 160x120, 12/s | 28/s | 95 of 96 shown |
 
-There were no gaps in the sound of the first two. On an emulated graphics card
-the MPEG-4 film loses more than half its pictures.
+There were no gaps in the sound of the first two. On an emulated 16 bit
+graphics card, 288 of 300 pictures of the MPEG-4 film and 69 of 250 of the
+MPEG-1 film were shown. MPEG-1 of this size is held up by decoding, 28 ms for
+a picture, on top of its sound.
 
 ## Tests
 

@@ -50,6 +50,13 @@ static int true_colour(struct Screen *s)
         && GetCyberMapAttr(bm, CYBRMATTR_DEPTH) > 8;
 }
 
+static int card_format(struct Screen *s)
+{
+    int f = GetCyberMapAttr(s->RastPort.BitMap, CYBRMATTR_PIXFMT);
+
+    return card_bytes(f) ? OUT_CARD + f : OUT_RGB24;
+}
+
 static void palette(struct Screen *s, int fmt)
 {
     static uint32_t rgb[256];
@@ -172,7 +179,7 @@ struct Screen *display_screen(struct Display *d, struct DisplayWish *w,
         s = LockPubScreen(NULL);
     if (s && !w->full && !w->native && true_colour(s)) {
         d->rtg = 1;
-        d->fmt = OUT_RGB24;
+        d->fmt = card_format(s);
         *lock = s;
         return s;
     }
@@ -183,7 +190,7 @@ struct Screen *display_screen(struct Display *d, struct DisplayWish *w,
         s = own_rtg(w->w, w->h);
     if (s) {
         d->rtg = 1;
-        d->fmt = OUT_RGB24;
+        d->fmt = card_format(s);
     } else {
         s = own_native(d, w->w, w->h, w->grey);
         d->rtg = 0;
@@ -288,6 +295,49 @@ static int direct(struct Window *win, struct Picture *p, int x, int y,
     return ok;
 }
 
+/*
+ * Straight into the memory of the card, wherever the window can be seen.
+ * Nothing else may be called while the bitmap is locked.
+ */
+static void to_card(struct Window *win, struct Picture *p, int x, int y,
+                    int w, int h)
+{
+    struct Layer *l = win->WLayer;
+    struct ClipRect *cr;
+    struct TagItem t[4];
+    ULONG base = 0, row = 0, format = ~0UL;
+    int bytes = card_bytes(p->fmt - OUT_CARD), x0, y0, x1, y1, n;
+    APTR lock;
+
+    t[0].ti_Tag = LBMI_BASEADDRESS; t[0].ti_Data = (ULONG)&base;
+    t[1].ti_Tag = LBMI_BYTESPERROW; t[1].ti_Data = (ULONG)&row;
+    t[2].ti_Tag = LBMI_PIXFMT;      t[2].ti_Data = (ULONG)&format;
+    t[3].ti_Tag = TAG_DONE;
+    LockLayerRom(l);
+    x += l->bounds.MinX;
+    y += l->bounds.MinY;
+    lock = LockBitMapTagList(win->RPort->BitMap, t);
+    if (lock) {
+        if (base && format == p->fmt - OUT_CARD)
+            for (cr = l->ClipRect; cr; cr = cr->Next) {
+                if (cr->obscured)
+                    continue;
+                x0 = cr->bounds.MinX > x ? cr->bounds.MinX : x;
+                y0 = cr->bounds.MinY > y ? cr->bounds.MinY : y;
+                x1 = cr->bounds.MaxX + 1 < x + w ? cr->bounds.MaxX + 1 : x + w;
+                y1 = cr->bounds.MaxY + 1 < y + h ? cr->bounds.MaxY + 1 : y + h;
+                n = (x1 - x0) * bytes;
+                if (n > 0)
+                    for (; y0 < y1; y0++)
+                        memcpy((uint8_t *)base + y0 * row + x0 * bytes,
+                               p->data + (y0 - y) * p->stride
+                               + (x0 - x) * bytes, n);
+            }
+        UnLockBitMap(lock);
+    }
+    UnlockLayerRom(l);
+}
+
 void display_draw(struct Display *d, struct Window *win, struct Picture *p)
 {
     int w = p->w, h = p->h, x, y;
@@ -300,7 +350,9 @@ void display_draw(struct Display *d, struct Window *win, struct Picture *p)
         h = d->h;
     x = d->x + (d->w - w) / 2;
     y = d->y + (d->h - h) / 2;
-    if (d->rtg)
+    if (p->fmt >= OUT_CARD)
+        to_card(win, p, x, y, w, h);
+    else if (d->rtg)
         WritePixelArray(p->data, 0, 0, p->stride, win->RPort, x, y, w, h,
                         RECTFMT_RGB);
     else if (!d->own || !direct(win, p, x, y, w, h)) {

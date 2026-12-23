@@ -382,7 +382,7 @@ int main(int argc, char **argv)
         rc = RETURN_WARN;
         if (arg[A_FILE] && load((char *)arg[A_FILE])) {
             int w = wish.native ? 320 : media->width;
-            media_output(media, !wish.native ? OUT_RGB24
+            media_output(media, !wish.native ? OUT_CARD + 5
                          : wish.grey ? OUT_GREY4 : OUT_PAL,
                          w & ~15, media->width ? (int)((int64_t)media->height
                          * w / media->width) & ~1 : 0);

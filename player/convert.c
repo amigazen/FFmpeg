@@ -1,14 +1,16 @@
 /*
  * convert.c - decoded pictures to what the display takes.
  *
- * Everything is made YUV 4:2:0 of the right size first; swscale makes true
- * colour of that.  A screen of the Amiga chips has no use
+ * Everything is made YUV 4:2:0 of the right size first.  For a graphics card
+ * that becomes pixels of its own format (card.s).  A screen of the Amiga chips has no use
  * for RGB: its palette has 16 levels of brightness of each of 15 tints (3 of
  * U by 5 of V), so that the bytes of the film need only be dithered and put
  * together (rows.s).
  */
 #include "player.h"
+#include "cgx.h"
 #include <string.h>
+#include <proto/exec.h>
 #include <libavutil/pixdesc.h>
 #include <libavutil/avutil.h>
 #include <libavutil/frame.h>
@@ -18,6 +20,11 @@
 void yuv_rows(const uint8_t *y1, const uint8_t *y2, uint8_t *d1, uint8_t *d2,
               const uint8_t *u, const uint8_t *v, const uint16_t *tab,
               int quads, uint32_t dither1, uint32_t dither2);
+
+void card_rows16(const uint8_t *y, int ystep, const uint8_t *u, int v_u,
+                 void *dst, int dstep, const void *tab, int pairs);
+void card_rows32(const uint8_t *y, int ystep, const uint8_t *u, int v_u,
+                 void *dst, int dstep, const void *tab, int pairs);
 
 #define U_LOW   48                      /* the tints: U 48 128 208, */
 #define U_STEP  80
@@ -106,22 +113,128 @@ static int room(uint8_t **p, int *alloc, int need)
     return *p != NULL;
 }
 
+/* ---- the pixels of graphics cards ---- */
+
+int card_bytes(int pixfmt)
+{
+    return pixfmt >= PIXFMT_RGB15 && pixfmt <= PIXFMT_BGR16PC ? 2
+        : pixfmt >= PIXFMT_ARGB32 && pixfmt <= PIXFMT_RGBA32 ? 4 : 0;
+}
+
+/* A pixel with r, g and b (0-255) */
+static uint32_t card_pixel(int pixfmt, int r, int g, int b)
+{
+    uint32_t p;
+
+    switch (pixfmt) {
+    case PIXFMT_ARGB32: return (uint32_t)r << 16 | g << 8 | b;
+    case PIXFMT_BGRA32: return (uint32_t)b << 24 | (uint32_t)g << 16 | r << 8;
+    case PIXFMT_RGBA32: return (uint32_t)r << 24 | (uint32_t)g << 16 | b << 8;
+    case PIXFMT_BGR15: case PIXFMT_BGR15PC:
+    case PIXFMT_BGR16: case PIXFMT_BGR16PC:
+        p = r; r = b; b = p;
+    }
+    if (pixfmt >= PIXFMT_RGB16)
+        p = r >> 3 << 11 | g >> 2 << 5 | b >> 3;
+    else
+        p = r >> 3 << 10 | g >> 3 << 5 | b >> 3;
+    if (pixfmt == PIXFMT_RGB15PC || pixfmt == PIXFMT_BGR15PC
+        || pixfmt == PIXFMT_RGB16PC || pixfmt == PIXFMT_BGR16PC)
+        p = (p & 255) << 8 | p >> 8;
+    return p;
+}
+
+/* What a U or V adds is counted in steps of Y, up to 222 either way. */
+#define ROOM 256
+
+static int card_table(struct Converter *c, int pixfmt)
+{
+    static const int one[3][3] = { { 1, 0, 0 }, { 0, 1, 0 }, { 0, 0, 1 } };
+    int size = card_bytes(pixfmt), i, k, line = (256 + 2 * ROOM) * size;
+    uint32_t *head, *q;
+    uint8_t *of[3];
+
+    if (c->card && c->card_format == pixfmt)
+        return 1;
+    av_freep(&c->card);
+    c->card = av_malloc(4096 + 3 * line);
+    if (!c->card)
+        return 0;
+    c->card_format = pixfmt;
+    head = (uint32_t *)c->card;
+    for (k = 0; k < 3; k++) {
+        of[k] = c->card + 4096 + k * line;
+        for (i = 0; i < 256 + 2 * ROOM; i++) {
+            int v = clip((i - ROOM - 16) * 1192);
+            uint32_t x = card_pixel(pixfmt, v * one[k][0], v * one[k][1],
+                                    v * one[k][2]);
+            if (size == 2)
+                ((uint16_t *)of[k])[i] = x;
+            else
+                ((uint32_t *)of[k])[i] = x;
+        }
+        of[k] += ROOM * size;
+    }
+    for (i = 0; i < 256; i++) {
+        q = head + 2 * i;
+        q[0] = (uint32_t)(of[2] + (2066 * (i - 128) / 1192) * size);
+        q[1] = -(401 * (i - 128) / 1192) * size;
+        q += 512;
+        q[0] = (uint32_t)(of[0] + (1634 * (i - 128) / 1192) * size);
+        q[1] = (uint32_t)(of[1] - (832 * (i - 128) / 1192) * size);
+    }
+    return 1;
+}
+
+/* ---- scaling ---- */
+
 /*
  * The nearest pixel; swscale's scaler takes longer than most decoders.
- * tab, if there is one, changes the values.
+ * Which bytes make a line is the same for each line, so that is made into
+ * a program: a move for each run of up to four that stay together.
  */
-static void scale(uint8_t *d, int w, int h, const uint8_t *s, int ls,
-                  int sw, int sh, const uint8_t *tab)
+static int make_copier(struct Copier *c, int w, int sw)
 {
-    static uint16_t map[4096];
+    uint16_t *p;
+    int x, n, at;
+
+    if (c->code && c->w == w && c->sw == sw)
+        return 1;
+    av_freep(&c->code);
+    p = c->code = av_malloc(w * 6 + 16);
+    if (!p)
+        return 0;
+    c->w = w;
+    c->sw = sw;
+#define FROM(x) ((2 * (x) + 1) * sw / (2 * w))
+    *p++ = 0x206F; *p++ = 4;            /* move.l 4(sp),a0 */
+    *p++ = 0x226F; *p++ = 8;            /* move.l 8(sp),a1 */
+    for (x = 0; x < w; x += n) {
+        at = FROM(x);
+        for (n = 1; n < 4 && x + n < w && FROM(x + n) == at + n; n++)
+            ;
+        if (n == 3 && (x + 4 > w || at + 4 > sw))
+            n = 2;
+        /* move.l/.w/.b at(a0),x(a1); of a long for three, the next move
+         * covers the last byte */
+        *p++ = n > 2 ? 0x2368 : n == 2 ? 0x3368 : 0x1368;
+        *p++ = at;
+        *p++ = x;
+    }
+    *p = 0x4E75;                        /* rts */
+    CacheClearU();
+    return 1;
+}
+
+/* tab, if there is one, changes the values. */
+static int scale(struct Copier *c, uint8_t *d, int w, int h, const uint8_t *s,
+                 int ls, int sw, int sh, const uint8_t *tab)
+{
     const uint8_t *from, *last = NULL;
-    const uint16_t *m;
     int x, y;
 
-    if (w > 4096)
-        w = 4096;
-    for (x = 0; x < w; x++)
-        map[x] = (2 * x + 1) * sw / (2 * w);
+    if (w > 8192 || sw > 32000 || !make_copier(c, w, sw))
+        return 0;
     for (y = 0; y < h; y++, d += w) {
         from = s + (2 * y + 1) * sh / (2 * h) * ls;
         if (from == last) {
@@ -129,22 +242,12 @@ static void scale(uint8_t *d, int w, int h, const uint8_t *s, int ls,
             continue;
         }
         last = from;
-        m = map;
-        if (tab) {
+        ((void (*)(const uint8_t *, uint8_t *))c->code)(from, d);
+        if (tab)
             for (x = 0; x < w; x++)
-                d[x] = tab[from[*m++]];
-            continue;
-        }
-        for (x = w >> 3; x > 0; x--, d += 8, m += 8) {
-            d[0] = from[m[0]]; d[1] = from[m[1]];
-            d[2] = from[m[2]]; d[3] = from[m[3]];
-            d[4] = from[m[4]]; d[5] = from[m[5]];
-            d[6] = from[m[6]]; d[7] = from[m[7]];
-        }
-        for (x = w & 7; x > 0; x--)
-            *d++ = from[*m++];
-        d -= w;
+                d[x] = tab[d[x]];
     }
+    return 1;
 }
 
 /* Planes of w x h 4:2:0 in buffer n; 0: no memory */
@@ -192,7 +295,8 @@ int convert(struct Converter *c, struct AVFrame *f, struct Picture *p,
     static uint8_t narrow[256];
     const uint8_t *tab = NULL;
 
-    p->stride = fmt == OUT_RGB24 ? w * 3 : w;
+    p->stride = fmt >= OUT_CARD ? w * card_bytes(fmt - OUT_CARD)
+        : fmt == OUT_RGB24 ? w * 3 : w;
     if (!room(&p->data, &p->alloc, p->stride * h + 64))
         return 0;
     p->w = w;
@@ -228,10 +332,13 @@ int convert(struct Converter *c, struct AVFrame *f, struct Picture *p,
     if (w != f->width || h != f->height || cw != 1 || ch != 1 || tab) {
         if (!planes(c, 1, w, h, dst, stride))
             return 0;
-        scale(dst[0], w, h, src[0], ls[0], f->width, f->height, tab);
+        if (!scale(&c->copier[0], dst[0], w, h, src[0], ls[0], f->width,
+                   f->height, tab))
+            return 0;
         for (i = 1; i < 3; i++)
-            scale(dst[i], w / 2, h / 2, src[i], ls[i],
-                  -(-f->width >> cw), -(-f->height >> ch), NULL);
+            if (!scale(&c->copier[1], dst[i], w / 2, h / 2, src[i], ls[i],
+                       -(-f->width >> cw), -(-f->height >> ch), NULL))
+                return 0;
         memcpy(src, dst, sizeof(src));
         ls[0] = w;
         ls[1] = ls[2] = w / 2;
@@ -245,6 +352,17 @@ int convert(struct Converter *c, struct AVFrame *f, struct Picture *p,
         if (!c->to_rgb)
             return 0;
         sws_scale(c->to_rgb, (const uint8_t * const *)src, ls, 0, h, dst, stride);
+        return 1;
+    }
+    if (fmt >= OUT_CARD) {
+        if (!card_table(c, fmt - OUT_CARD))
+            return 0;
+        for (y = 0; y < h; y += 2) {
+            const uint8_t *u = src[1] + y / 2 * ls[1];
+            (p->stride == 2 * w ? card_rows16 : card_rows32)(
+                src[0] + y * ls[0], ls[0], u, src[2] + y / 2 * ls[2] - u,
+                p->data + y * p->stride, p->stride, c->card, w / 2);
+        }
         return 1;
     }
     if (fmt == OUT_PAL && !tints[511])
@@ -275,8 +393,10 @@ void convert_free(struct Converter *c)
     sws_freeContext(c->to_yuv);
     sws_freeContext(c->to_rgb);
     c->to_yuv = c->to_rgb = NULL;
+    av_freep(&c->card);
     for (i = 0; i < 2; i++) {
         av_freep(&c->buf[i]);
         c->alloc[i] = 0;
+        av_freep(&c->copier[i].code);
     }
 }

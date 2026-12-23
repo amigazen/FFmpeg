@@ -2,7 +2,7 @@
 BUILD ?= ../build
 CC     = ../amigaos3/ac-cc
 OUT    = $(BUILD)/player
-OBJ    = $(addprefix $(OUT)/,main.o media.o convert.o rows.o c2p.o audio.o time.o \
+OBJ    = $(addprefix $(OUT)/,main.o media.o convert.o rows.o c2p.o card.o audio.o time.o \
                display.o gui.o rexx.o text.o)
 LIBS   = avformat avcodec swresample swscale avutil
 
