@@ -361,6 +361,8 @@ av_cold void ff_hpeldsp_init(HpelDSPContext *c, int flags)
     ff_hpeldsp_init_alpha(c, flags);
 #elif ARCH_ARM
     ff_hpeldsp_init_arm(c, flags);
+#elif ARCH_M68K
+    ff_hpeldsp_init_m68k(c, flags);
 #elif ARCH_PPC
     ff_hpeldsp_init_ppc(c, flags);
 #elif ARCH_X86

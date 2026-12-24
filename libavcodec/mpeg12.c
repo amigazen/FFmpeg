@@ -189,6 +189,10 @@ int ff_mpeg1_decode_block_intra(GetBitContext *gb,
 
     block[0] = dc * quant_matrix[0];
 
+#if ARCH_M68K
+    i = ff_mpeg1_read_intra_m68k(gb->buffer, &gb->index, block, scantable,
+                                 quant_matrix, qscale, ff_mpeg1_rl_vlc);
+#else
     {
         OPEN_READER(re, gb);
         UPDATE_CACHE(re, gb);
@@ -255,6 +259,7 @@ end:
         LAST_SKIP_BITS(re, gb, 2);
         CLOSE_READER(re, gb);
     }
+#endif
 
     if (i > MAX_INDEX)
         i = AVERROR_INVALIDDATA;

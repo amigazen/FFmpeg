@@ -1494,6 +1494,7 @@ typedef struct AVCodecContext {
 // formerly used by xvmc
 #define FF_IDCT_NONE          24
 #endif
+#define FF_IDCT_FASTM68K      25 /* 68k only, not bit exact */
 #define FF_IDCT_SIMPLEAUTO    128
 
     /**

@@ -614,6 +614,12 @@ static AVCodecContext *decoder(struct Media *m, int stream)
     if (!c)
         return NULL;
     c->thread_count = 1;                /* one CPU */
+    /* Its small errors last until the next key picture.  MPEG-4 can have
+     * hundreds of pictures between two of them, so it keeps the exact one. */
+    if (codec->id == AV_CODEC_ID_MPEG1VIDEO
+        || codec->id == AV_CODEC_ID_MPEG2VIDEO
+        || codec->id == AV_CODEC_ID_MJPEG)
+        c->idct_algo = FF_IDCT_FASTM68K;
     if (avcodec_parameters_to_context(c, par) < 0
         || (c->pkt_timebase = m->fc->streams[stream]->time_base,
             avcodec_open2(c, codec, NULL) < 0))

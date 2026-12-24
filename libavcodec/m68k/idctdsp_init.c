@@ -24,13 +24,22 @@
 void ff_simple_idct_put_m68k(uint8_t *dest, ptrdiff_t line_size, int16_t *block);
 void ff_simple_idct_add_m68k(uint8_t *dest, ptrdiff_t line_size, int16_t *block);
 void ff_simple_idct_m68k(int16_t *block);
+void ff_fast_idct_put_m68k(uint8_t *dest, ptrdiff_t line_size, int16_t *block);
+void ff_fast_idct_add_m68k(uint8_t *dest, ptrdiff_t line_size, int16_t *block);
+void ff_fast_idct_m68k(int16_t *block);
 
 av_cold void ff_idctdsp_init_m68k(IDCTDSPContext *c, AVCodecContext *avctx,
                                   unsigned high_bit_depth)
 {
     if (c->idct == ff_simple_idct_int16_8bit) {
-        c->idct_put = ff_simple_idct_put_m68k;
-        c->idct_add = ff_simple_idct_add_m68k;
-        c->idct     = ff_simple_idct_m68k;
+        if (avctx->idct_algo == FF_IDCT_FASTM68K) {
+            c->idct_put = ff_fast_idct_put_m68k;
+            c->idct_add = ff_fast_idct_add_m68k;
+            c->idct     = ff_fast_idct_m68k;
+        } else {
+            c->idct_put = ff_simple_idct_put_m68k;
+            c->idct_add = ff_simple_idct_add_m68k;
+            c->idct     = ff_simple_idct_m68k;
+        }
     }
 }

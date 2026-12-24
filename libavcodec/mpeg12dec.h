@@ -22,6 +22,7 @@
 #ifndef AVCODEC_MPEG12DEC_H
 #define AVCODEC_MPEG12DEC_H
 
+#include "config.h"
 #include "get_bits.h"
 #include "mpeg12vlc.h"
 
@@ -46,5 +47,14 @@ int ff_mpeg1_decode_block_intra(GetBitContext *gb,
                                 const uint16_t *quant_matrix,
                                 const uint8_t *scantable, int last_dc[3],
                                 int16_t *block, int index, int qscale);
+
+#if ARCH_M68K
+int ff_mpeg1_read_inter_m68k(const uint8_t *buffer, int *index, int16_t *block,
+                             const uint8_t *scantable, const uint16_t *matrix,
+                             int qscale, const RL_VLC_ELEM *vlc);
+int ff_mpeg1_read_intra_m68k(const uint8_t *buffer, int *index, int16_t *block,
+                             const uint8_t *scantable, const uint16_t *matrix,
+                             int qscale, const RL_VLC_ELEM *vlc);
+#endif
 
 #endif /* AVCODEC_MPEG12DEC_H */

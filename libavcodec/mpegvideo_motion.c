@@ -819,7 +819,9 @@ void ff_mpv_motion(MpegEncContext *s,
                    op_pixels_func (*pix_op)[4],
                    qpel_mc_func (*qpix_op)[16])
 {
+#if !ARCH_M68K /* no prefetch there */
     prefetch_motion(s, ref_picture, dir);
+#endif
 
 #if !CONFIG_SMALL
     if (s->out_format == FMT_MPEG1)

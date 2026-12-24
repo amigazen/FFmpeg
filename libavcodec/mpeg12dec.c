@@ -151,6 +151,12 @@ static int mpeg_decode_motion(MpegEncContext *s, int fcode, int pred)
 static inline int mpeg1_decode_block_inter(MpegEncContext *s,
                                            int16_t *block, int n)
 {
+#if ARCH_M68K
+    int i = ff_mpeg1_read_inter_m68k(s->gb.buffer, &s->gb.index, block,
+                                     s->intra_scantable.permutated,
+                                     s->inter_matrix, s->qscale,
+                                     ff_mpeg1_rl_vlc);
+#else
     int level, i, j, run;
     uint8_t *const scantable     = s->intra_scantable.permutated;
     const uint16_t *quant_matrix = s->inter_matrix;
@@ -225,6 +231,7 @@ end:
         LAST_SKIP_BITS(re, &s->gb, 2);
         CLOSE_READER(re, &s->gb);
     }
+#endif
 
     check_scantable_index(s, i);
 

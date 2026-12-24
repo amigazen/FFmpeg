@@ -67,6 +67,8 @@ av_cold void ff_blockdsp_init(BlockDSPContext *c)
     ff_blockdsp_init_alpha(c);
 #elif ARCH_ARM
     ff_blockdsp_init_arm(c);
+#elif ARCH_M68K
+    ff_blockdsp_init_m68k(c);
 #elif ARCH_PPC
     ff_blockdsp_init_ppc(c);
 #elif ARCH_X86

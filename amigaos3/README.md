@@ -34,7 +34,7 @@ these libraries have a 68k jump table.
 | `pthread.c`, `atomic.c` | the threads calls FFmpeg makes, on exec and dos |
 | `posix.c`, `malloc.c`, `math.c`, `fpcr.s`, `include/` | files, memory and floating point set-up |
 | `patches/` | two FFmpeg changes, already applied in this tree |
-| `../libavcodec/m68k`, `../libswscale/m68k` | assembler for the 68020: IDCT, pixel copies, MPEG audio synthesis, YUV to RGB24 |
+| `../libavcodec/m68k`, `../libswscale/m68k` | assembler for the 68020: IDCT (exact, and a fast one with `-idct fastm68k`), MPEG-1 coefficients, motion compensation, pixel copies, MPEG audio synthesis, YUV to RGB24 |
 | `emu.py` | runs a build on a real Kickstart in FS-UAE |
 | `tests/` | `threads.c`, `open.c` (opens and expunges each library), `where.c` with `where.py` (what each task is doing) |
 | `survey.sh`, `gaps.py`, `runtests.sh` | what AC rejects, and FFmpeg's own library tests on m68krun |

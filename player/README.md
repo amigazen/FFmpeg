@@ -72,6 +72,10 @@ Costly things done here rather than by FFmpeg or the system:
   (`convert.c`).
 - For a 15, 16 or 32 bit graphics card, YUV becomes its own pixels at once
   (`card.s`), and these are copied straight into its memory.
+- MPEG-1, MPEG-2 and Motion JPEG use a faster, less exact inverse DCT
+  (`../libavcodec/m68k/fast_idct.S`). A block is at most one level off, and
+  this adds up only until the next key picture. MPEG-4 keeps the exact one, as
+  its key pictures can be hundreds of pictures apart.
 - On AGA a pixel is 16 * brightness + one of 15 tints, straight from YUV
   (`rows.s`), and goes to the bitplanes directly (`c2p.s`).
 
@@ -83,13 +87,14 @@ It is faster than any real 68030, and varies with the Mac's load.
 | Film | Decoding alone | Playing |
 |---|---|---|
 | MPEG-4 320x240, 25/s, MP2 | 49/s | 293 of 300 shown, 7 ms off the sound on average |
-| MPEG-1 352x288, 25/s, MP2 | 30/s | 86 of 250 shown, 69 ms off |
+| MPEG-1 352x288, 25/s, MP2 | 36 to 41/s | 170 to 175 of 250 shown, 64 ms off |
 | Motion JPEG 160x120, 12/s | 28/s | 95 of 96 shown |
 
 There were no gaps in the sound of the first two. On an emulated 16 bit
-graphics card, 288 of 300 pictures of the MPEG-4 film and 69 of 250 of the
-MPEG-1 film were shown. MPEG-1 of this size is held up by decoding, 28 ms for
-a picture, on top of its sound.
+graphics card, 288 of 300 pictures of the MPEG-4 film and 61 of 250 of the
+MPEG-1 film were shown. A picture of the MPEG-1 film takes about 20 ms to
+decode and, on the card, 14 ms to convert, out of the 40 ms there are for it
+and its sound.
 
 ## Tests
 
